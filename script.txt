@@ -1,0 +1,508 @@
+-- MOVEMENT GUI (Refactored + Autojump): builds the UI in PlayerGui, persists across
+-- respawns, syncs character states, uses TweenService for smooth movement tracking,
+-- and includes an autojump toggle.
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local COLOR_PURPLE = Color3.fromRGB(160, 86, 255)
+local COLOR_DARK = Color3.fromRGB(86, 86, 86)
+local COLOR_MED = Color3.fromRGB(100, 100, 100)
+local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+local COLOR_BLACK = Color3.fromRGB(0, 0, 0)
+
+local function applyTextProps(obj, text, textSize)
+	obj.FontFace = FONT
+	obj.Text = text
+	obj.TextSize = textSize
+	obj.TextColor3 = COLOR_WHITE
+	obj.TextStrokeColor3 = COLOR_BLACK
+	obj.BorderSizePixel = 0
+end
+
+local function addStroke(parent, thickness)
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "UIStroke"
+	stroke.Thickness = thickness
+	stroke.Color = COLOR_BLACK
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.Parent = parent
+	return stroke
+end
+
+-- ScreenGui (ResetOnSpawn = false so it survives respawns)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ScreenGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- Destroy any static ScreenGui copy from StarterGui
+local function removeStaticCopy(gui)
+	if gui ~= screenGui and gui:IsA("ScreenGui") and gui.Name == "ScreenGui" then
+		gui:Destroy()
+	end
+end
+
+for _, child in ipairs(playerGui:GetChildren()) do
+	removeStaticCopy(child)
+end
+
+playerGui.ChildAdded:Connect(removeStaticCopy)
+
+-- MOVEMENT header button
+local movement = Instance.new("TextButton")
+movement.Name = "MOVEMENT"
+movement.Size = UDim2.new(0, 200, 0, 50)
+movement.Position = UDim2.new(0.209154114, 0, 0.046875, 0)
+movement.BackgroundColor3 = COLOR_PURPLE
+movement.AutoButtonColor = true
+movement.BorderSizePixel = 0
+applyTextProps(movement, "MOVEMENT", 24)
+movement.Parent = screenGui
+
+do
+	local corner = Instance.new("UICorner")
+	corner.Name = "UICorner"
+	corner.TopLeftRadius = UDim.new(0, 8)
+	corner.TopRightRadius = UDim.new(0, 8)
+	corner.BottomLeftRadius = UDim.new(0, 0)
+	corner.BottomRightRadius = UDim.new(0, 0)
+	corner.Parent = movement
+
+	addStroke(movement, 1.6)
+end
+
+-- HACKS container frame
+local hacks = Instance.new("Frame")
+hacks.Name = "HACKS"
+hacks.Size = UDim2.new(0, 200, 0, 364)
+hacks.Position = UDim2.new(0, 0, 1, 0)
+hacks.BackgroundColor3 = COLOR_DARK
+hacks.BorderSizePixel = 0
+hacks.Parent = movement
+
+do
+	local corner = Instance.new("UICorner")
+	corner.Name = "UICorner"
+	corner.TopLeftRadius = UDim.new(0, 0)
+	corner.TopRightRadius = UDim.new(0, 0)
+	corner.BottomLeftRadius = UDim.new(0, 8)
+	corner.BottomRightRadius = UDim.new(0, 8)
+	corner.Parent = hacks
+end
+
+local function makeRow(name, labelText, yScale)
+	local row = Instance.new("Frame")
+	row.Name = name
+	row.Size = UDim2.new(0, 200, 0, 50)
+	row.Position = UDim2.new(0, 0, yScale, 0)
+	row.BackgroundColor3 = COLOR_MED
+	row.BorderSizePixel = 0
+	row.Parent = hacks
+
+	local corner = Instance.new("UICorner")
+	corner.Name = "UICorner"
+	corner.TopLeftRadius = UDim.new(0, 8)
+	corner.TopRightRadius = UDim.new(0, 8)
+	corner.BottomLeftRadius = UDim.new(0, 0)
+	corner.BottomRightRadius = UDim.new(0, 0)
+	corner.Parent = row
+
+	local label = Instance.new("TextLabel")
+	label.Name = "TextLabel"
+	label.Size = UDim2.new(0, 99, 0, 50)
+	label.Position = UDim2.new(0, 0, 0, 0)
+	label.BackgroundColor3 = COLOR_MED
+	label.BorderSizePixel = 0
+	applyTextProps(label, labelText, 24)
+	label.Parent = row
+	addStroke(label, 1.3)
+
+	return row, label
+end
+
+local function roundAllCorners(row)
+	local corner = row:FindFirstChild("UICorner")
+	if corner then
+		corner.BottomLeftRadius = UDim.new(0, 8)
+		corner.BottomRightRadius = UDim.new(0, 8)
+	end
+end
+
+local function makeToggleButton(parent, defaultText)
+	local btn = Instance.new("TextButton")
+	btn.Name = "TextButton"
+	btn.Size = UDim2.new(0, 100, 0, 50)
+	btn.Position = UDim2.new(0.5, 0, 0, 0)
+	btn.BackgroundColor3 = COLOR_MED
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	applyTextProps(btn, defaultText or "OFF", 24)
+	btn.Parent = parent
+	addStroke(btn, 1.3)
+	return btn
+end
+
+-- Speed row
+local speedRow = makeRow("Speed", "Speed:", 0)
+local speedBox = Instance.new("TextBox")
+speedBox.Name = "SpeedBox"
+speedBox.Size = UDim2.new(0, 100, 0, 50)
+speedBox.Position = UDim2.new(0.5, 0, 0, 0)
+speedBox.BackgroundColor3 = COLOR_MED
+speedBox.BorderSizePixel = 0
+speedBox.ClearTextOnFocus = true
+speedBox.TextEditable = true
+speedBox.PlaceholderColor3 = Color3.fromRGB(128, 128, 128)
+applyTextProps(speedBox, "50", 24)
+speedBox.Parent = speedRow
+addStroke(speedBox, 1.3)
+
+-- JumpPower row
+local jumpRow = makeRow("JumpPower", "Jump:", 0.174999997)
+local jumpBox = Instance.new("TextBox")
+jumpBox.Name = "JumpBox"
+jumpBox.Size = UDim2.new(0, 100, 0, 50)
+jumpBox.Position = UDim2.new(0.5, 0, 0, 0)
+jumpBox.BackgroundColor3 = COLOR_MED
+jumpBox.BorderSizePixel = 0
+jumpBox.ClearTextOnFocus = true
+jumpBox.TextEditable = true
+jumpBox.PlaceholderColor3 = Color3.fromRGB(128, 128, 128)
+applyTextProps(jumpBox, "50", 24)
+jumpBox.Parent = jumpRow
+addStroke(jumpBox, 1.3)
+
+-- ESP row
+local espRow = makeRow("ESP", "ESP:", 0.349999994)
+local espButton = makeToggleButton(espRow, "OFF")
+
+-- Sit row
+local sitRow = makeRow("Sit", "SIT:", 0.524999976)
+roundAllCorners(sitRow)
+local sitButton = makeToggleButton(sitRow, "OFF")
+
+-- TWEEN row
+local tweenRow = makeRow("TWEEN", "TWEEN:", 0.699999988)
+roundAllCorners(tweenRow)
+local tweenButton = makeToggleButton(tweenRow, "OFF")
+
+-- AUTOJUMP row
+local autoJumpRow = makeRow("AutoJump", "JUMP:", 0.875)
+roundAllCorners(autoJumpRow)
+local autoJumpButton = makeToggleButton(autoJumpRow, "OFF")
+
+-- =====================
+-- State & Behavior
+-- =====================
+
+local currentSpeed = 50
+local currentJump = 50
+local sitConn = nil
+
+local function getHumanoid(character)
+	return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+local function applyMovementStats(character)
+	local humanoid = getHumanoid(character)
+	if not humanoid then return end
+
+	humanoid.WalkSpeed = currentSpeed
+	humanoid.UseJumpPower = true
+	humanoid.JumpPower = currentJump
+end
+
+local function syncSitButton(humanoid)
+	if sitConn then
+		sitConn:Disconnect()
+		sitConn = nil
+	end
+
+	if not humanoid then
+		sitButton.Text = "OFF"
+		return
+	end
+
+	sitButton.Text = humanoid.Sit and "ON" or "OFF"
+	sitConn = humanoid:GetPropertyChangedSignal("Sit"):Connect(function()
+		sitButton.Text = humanoid.Sit and "ON" or "OFF"
+	end)
+end
+
+-- Drag to move, click to show/hide children of MOVEMENT
+local dragging = false
+local hasDragged = false
+local dragStart
+local startPos
+local childrenVisible = true
+local DRAG_THRESHOLD = 5
+
+local function toggleChildren()
+	childrenVisible = not childrenVisible
+	for _, child in ipairs(movement:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child.Visible = childrenVisible
+		end
+	end
+end
+
+movement.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		hasDragged = false
+		dragStart = input.Position
+		startPos = movement.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		if delta.Magnitude > DRAG_THRESHOLD then
+			hasDragged = true
+		end
+		if hasDragged then
+			movement.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		dragging = false
+		if not hasDragged then
+			toggleChildren()
+		end
+	end
+end)
+
+-- Speed input
+speedBox.FocusLost:Connect(function()
+	local val = tonumber(speedBox.Text)
+	if val and val >= 0 then
+		currentSpeed = val
+		speedBox.Text = tostring(currentSpeed)
+		applyMovementStats(player.Character)
+	else
+		speedBox.Text = tostring(currentSpeed)
+	end
+end)
+
+-- JumpPower input
+jumpBox.FocusLost:Connect(function()
+	local val = tonumber(jumpBox.Text)
+	if val and val >= 0 then
+		currentJump = val
+		jumpBox.Text = tostring(currentJump)
+		applyMovementStats(player.Character)
+	else
+		jumpBox.Text = tostring(currentJump)
+	end
+end)
+
+-- ESP: highlights other players' characters and toggles cleanly
+local espEnabled = false
+local espHighlights = {}
+
+local function addEsp(character)
+	if not character or espHighlights[character] then return end
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "ESP"
+	highlight.FillTransparency = 1
+	highlight.FillColor = Color3.new(1, 0, 0)
+	highlight.OutlineColor = Color3.new(1, 0, 0)
+	highlight.OutlineTransparency = 0
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.Adornee = character
+	highlight.Enabled = espEnabled
+	highlight.Parent = character
+	espHighlights[character] = highlight
+end
+
+local function removeEsp(character)
+	local highlight = espHighlights[character]
+	if highlight then
+		espHighlights[character] = nil
+		highlight:Destroy()
+	end
+end
+
+local function trackPlayerEsp(plr)
+	if plr == player then return end
+	plr.CharacterAdded:Connect(addEsp)
+	plr.CharacterRemoving:Connect(removeEsp)
+	if plr.Character then
+		addEsp(plr.Character)
+	end
+end
+
+Players.PlayerAdded:Connect(trackPlayerEsp)
+for _, plr in ipairs(Players:GetPlayers()) do
+	trackPlayerEsp(plr)
+end
+
+espButton.Activated:Connect(function()
+	espEnabled = not espEnabled
+	espButton.Text = espEnabled and "ON" or "OFF"
+	for _, highlight in pairs(espHighlights) do
+		highlight.Enabled = espEnabled
+	end
+end)
+
+-- Sit toggle button
+sitButton.Activated:Connect(function()
+	local humanoid = getHumanoid(player.Character)
+	if humanoid then
+		humanoid.Sit = not humanoid.Sit
+	end
+end)
+
+-- TWEEN: smoothly tweens above the nearest alive player while ON
+local TWEEN_HEIGHT_OFFSET = 6
+local TWEEN_STEP_TIME = 0.12
+local tweenEnabled = false
+local activeTween = nil
+local tweenLoopConn = nil
+local lastTweenTick = 0
+
+local function getLocalRoot()
+	local character = player.Character
+	if not character then return nil end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return character.PrimaryPart
+end
+
+local function findNearestAlivePlayer(originPos)
+	local nearestRoot = nil
+	local shortestDistance = math.huge
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			local character = plr.Character
+			local humanoid = getHumanoid(character)
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+
+			if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+				local distance = (root.Position - originPos).Magnitude
+				if distance < shortestDistance then
+					shortestDistance = distance
+					nearestRoot = root
+				end
+			end
+		end
+	end
+
+	return nearestRoot
+end
+
+local function cancelActiveTween()
+	if activeTween then
+		activeTween:Cancel()
+		activeTween:Destroy()
+		activeTween = nil
+	end
+end
+
+local function setTweenActive(state)
+	tweenEnabled = state
+	tweenButton.Text = tweenEnabled and "ON" or "OFF"
+
+	cancelActiveTween()
+	if tweenLoopConn then
+		tweenLoopConn:Disconnect()
+		tweenLoopConn = nil
+	end
+
+	if tweenEnabled then
+		lastTweenTick = 0
+		tweenLoopConn = RunService.Heartbeat:Connect(function()
+			local now = os.clock()
+			if now - lastTweenTick < TWEEN_STEP_TIME then return end
+			lastTweenTick = now
+
+			local selfRoot = getLocalRoot()
+			if not selfRoot then return end
+
+			local targetRoot = findNearestAlivePlayer(selfRoot.Position)
+			if not targetRoot then return end
+
+			local targetPos = targetRoot.Position + Vector3.new(0, TWEEN_HEIGHT_OFFSET, 0)
+			local goalCFrame = CFrame.lookAt(targetPos, targetRoot.Position)
+
+			cancelActiveTween()
+			local info = TweenInfo.new(TWEEN_STEP_TIME, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+			activeTween = TweenService:Create(selfRoot, info, { CFrame = goalCFrame })
+			activeTween:Play()
+		end)
+	end
+end
+
+tweenButton.Activated:Connect(function()
+	setTweenActive(not tweenEnabled)
+end)
+
+-- AUTOJUMP: jumps automatically whenever grounded while ON
+local autoJumpEnabled = false
+local autoJumpConn = nil
+
+local function setAutoJumpActive(state)
+	autoJumpEnabled = state
+	autoJumpButton.Text = autoJumpEnabled and "ON" or "OFF"
+
+	if autoJumpConn then
+		autoJumpConn:Disconnect()
+		autoJumpConn = nil
+	end
+
+	if autoJumpEnabled then
+		autoJumpConn = RunService.Heartbeat:Connect(function()
+			local humanoid = getHumanoid(player.Character)
+			if humanoid and humanoid.Health > 0 and humanoid.FloorMaterial ~= Enum.Material.Air then
+				humanoid.Jump = true
+			end
+		end)
+	end
+end
+
+autoJumpButton.Activated:Connect(function()
+	setAutoJumpActive(not autoJumpEnabled)
+end)
+
+-- Character lifecycle hookup (initial spawn + respawns)
+local function onLocalCharacterAdded(character)
+	applyMovementStats(character)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid and humanoid:IsA("Humanoid") then
+		applyMovementStats(character)
+		syncSitButton(humanoid)
+		humanoid.Died:Connect(function()
+			if tweenEnabled then
+				setTweenActive(false)
+			end
+			if autoJumpEnabled then
+				setAutoJumpActive(false)
+			end
+		end)
+	end
+end
+
+player.CharacterAdded:Connect(onLocalCharacterAdded)
+if player.Character then
+	onLocalCharacterAdded(player.Character)
+end
