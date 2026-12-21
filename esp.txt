@@ -24,7 +24,7 @@ local function createMarker(character)
 	stroke.Parent = box
   	local healthText = Instance.new("TextLabel")
   	healthText.Parent = box
-  	healthText.Text = character.Humanoid.Health
+  	healthText.Text = root.Parent.Humanoid.Health
 end
 
 local function onPlayerAdded(player)
