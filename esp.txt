@@ -24,7 +24,9 @@ local function createMarker(character)
 	stroke.Parent = box
   	local healthText = Instance.new("TextLabel")
   	healthText.Parent = box
-  	healthText.Text = root.Parent.Humanoid.Health
+  	healthText.Text = character:WaitForChild("Humanoid").Health
+	healthText.Size = UDim2.new(0, 0, 0.25, 0.25)
+	healthText.BackgroundTransparency = 0
 end
 
 local function onPlayerAdded(player)
