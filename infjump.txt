@@ -1,0 +1,7 @@
+local uis = game:GetService("UserInputService")
+local plr = game:GetService("Players").LocalPlayer
+
+uis.JumpRequest:Connect(function()
+	local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+end)
