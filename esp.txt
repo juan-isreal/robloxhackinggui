@@ -22,9 +22,9 @@ local function createMarker(character)
 	stroke.Color = Color3.fromRGB(255, 50, 50)
 	stroke.Thickness = 2
 	stroke.Parent = box
-  local healthText = Instance.new("TextLabel")
-  healthText.Parent = box
-  healthText.Text = root.Humanoid.Health
+  	local healthText = Instance.new("TextLabel")
+  	healthText.Parent = box
+  	healthText.Text = root.Humanoid.Health
 end
 
 local function onPlayerAdded(player)
