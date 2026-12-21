@@ -1,0 +1,41 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local function createMarker(character)
+	local root = character:WaitForChild("HumanoidRootPart", 5)
+	if not root or root:FindFirstChild("PlayerTracker") then return end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "PlayerTracker"
+	billboard.Adornee = root
+	billboard.Size = UDim2.new(4, 0, 5.5, 0)
+	billboard.AlwaysOnTop = true
+	billboard.MaxDistance = 500
+	billboard.Parent = root
+
+	local box = Instance.new("Frame")
+	box.Size = UDim2.fromScale(1, 1)
+	box.BackgroundTransparency = 1
+	box.Parent = billboard
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 50, 50)
+	stroke.Thickness = 2
+	stroke.Parent = box
+  local healthText = Instance.new("TextLabel")
+  healthText.Parent = box
+  healthText.Text = root.Humanoid.Health
+end
+
+local function onPlayerAdded(player)
+	if player == LocalPlayer then return end
+	if player.Character then
+		createMarker(player.Character)
+	end
+	player.CharacterAdded:Connect(createMarker)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+	onPlayerAdded(player)
+end
+Players.PlayerAdded:Connect(onPlayerAdded)
